@@ -34,3 +34,7 @@ The block supply is unlimited, and the world is local to the browser session.
 ## Arcade metadata
 
 See [docs/arcade-metadata.md](docs/arcade-metadata.md) for the game-owned manifest and screenshot provenance.
+
+### TypeScript source
+
+Edit src/game.ts, then run npm ci, npm run check and npm run build to regenerate the checked-in src/game.js. GitHub Pages continues to serve the same HTML and JavaScript URLs. The existing Three.js 0.170.0 import map is unchanged; three-r170.d.ts describes the renderer API used here.
