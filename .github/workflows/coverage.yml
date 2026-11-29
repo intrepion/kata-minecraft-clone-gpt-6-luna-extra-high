@@ -1,0 +1,37 @@
+name: Blockbound Luna coverage
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: blockbound-luna-coverage-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  authored-coverage:
+    name: Report authored coverage
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4.4.0
+        with:
+          node-version: '24'
+      - name: Install locked coverage tools
+        working-directory: coverage-tools
+        run: npm ci
+      - name: Install pinned Chromium
+        working-directory: coverage-tools
+        run: npx --no-install playwright install --with-deps chromium --only-shell
+      - name: Fetch and verify pinned Three.js r170
+        shell: bash
+        run: |
+          three="$RUNNER_TEMP/blockbound-three-r170.module.js"
+          curl --disable --fail --silent --show-error --proto '=https' --connect-timeout 10 --max-time 30 --max-filesize 1314681 --remove-on-error --output "$three" 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js'
+          test "$(wc -c < "$three")" -eq 1314681
+          printf '%s  %s\n' 'ce1fa418de16a19495a9f72495580e3015d7745c296d3ce0485897f902ddedfb' "$three" | sha256sum --check --status
+          printf 'THREE_VERIFIED=%s\n' "$three" >> "$GITHUB_ENV"
+      - name: Test and report authored source
+        run: npm --prefix coverage-tools run coverage
