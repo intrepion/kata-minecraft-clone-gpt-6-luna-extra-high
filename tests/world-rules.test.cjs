@@ -137,3 +137,44 @@ test('walls block each movement axis while sprinting remains faster in open grou
   fast.updatePlayer(.1); normal.updatePlayer(.1);
   assert.ok(fast.player.z > normal.player.z && normal.player.z > 0);
 });
+
+test('opposite keys cancel and diagonal movement does not increase speed', () => {
+  const still = sandbox(), diagonal = sandbox(), forward = sandbox();
+  for (const key of ['KeyW','KeyS','KeyA','KeyD']) still.pressedKeys.add(key);
+  still.updatePlayer(.1);
+  assert.equal(still.player.x, 0);
+  assert.equal(still.player.z, 0);
+
+  diagonal.pressedKeys.add('KeyW');
+  diagonal.pressedKeys.add('KeyA');
+  forward.pressedKeys.add('KeyW');
+  diagonal.updatePlayer(.1);
+  forward.updatePlayer(.1);
+  assert.ok(diagonal.player.x < 0 && diagonal.player.z < 0);
+  assert.ok(Math.abs(Math.hypot(diagonal.player.x, diagonal.player.z) - Math.abs(forward.player.z)) < 1e-10);
+});
+
+test('trace stops at its reach and a zero direction never advances beyond the starting voxel', () => {
+  const s = sandbox();
+  s.setBlock(3, 0, 0, 'stone');
+  const origin = { x:0, y:0, z:0 };
+  assert.equal(s.traceBlocks(origin,{ x:1, y:0, z:0 }, 2.49), null);
+  const endpoint = s.traceBlocks(origin,{ x:1, y:0, z:0 }, 2.5);
+  assert.equal(endpoint.distance,2.5);
+  assert.equal(endpoint.previous.x,2);
+  assert.equal(s.traceBlocks(origin,{ x:0, y:0, z:0 }),null);
+});
+
+test('an open jump takes off, but holding jump while airborne cannot reset vertical speed', () => {
+  const s = sandbox();
+  s.setBlock(0, 2, 0, 'stone');
+  s.updatePlayer(.2);
+  assert.equal(s.player.grounded,true);
+  s.pressedKeys.add('Space');
+  s.updatePlayer(.04);
+  const velocity = s.player.velocityY;
+  assert.ok(s.player.y > 2.5 && velocity > 0);
+  s.updatePlayer(.04);
+  assert.ok(s.player.velocityY < velocity && s.player.y > 2.5);
+  assert.equal(s.player.grounded,false);
+});
