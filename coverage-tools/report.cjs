@@ -109,6 +109,7 @@ const work = fs.mkdtempSync(p.join(tmp, "blockbound-coverage-"));
     );
     browser = await chromium.launch({
       headless: true,
+      chromiumSandbox: process.env.COVERAGE_LOCAL_SANDBOX === "1",
       args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
     });
     const page = await browser.newPage({
@@ -134,6 +135,9 @@ const work = fs.mkdtempSync(p.join(tmp, "blockbound-coverage-"));
           ? route.continue()
           : route.abort(),
     );
+    await page.addInitScript(() =>
+      Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 0 }),
+    );
     await page.goto(url);
     const l = (s) => page.locator(s),
       key = (x) => page.keyboard.press(x);
@@ -144,6 +148,16 @@ const work = fs.mkdtempSync(p.join(tmp, "blockbound-coverage-"));
       ),
     );
     A.ok((await l("#hotbar button").count()) >= 6);
+    await l("#hotbar button").nth(2).dispatchEvent("click");
+    A.equal(await l("#hotbar button").nth(2).getAttribute("aria-pressed"), "true");
+    await page.mouse.wheel(0, 130);
+    await key("0");
+    A.equal(await l("#hotbar button").nth(2).getAttribute("aria-pressed"), "true");
+    A.equal(await page.evaluate(() => {
+      const event = new MouseEvent("contextmenu", { cancelable: true, bubbles: true });
+      document.querySelector("#world").dispatchEvent(event);
+      return event.defaultPrevented;
+    }), true);
     await l("#enter-button").click();
     await page.waitForFunction(
       () => document.pointerLockElement === document.querySelector("#world"),
@@ -167,12 +181,28 @@ const work = fs.mkdtempSync(p.join(tmp, "blockbound-coverage-"));
     await page.mouse.move(540, 450, { steps: 4 });
     await page.mouse.click(540, 450);
     await page.mouse.click(540, 450, { button: "right" });
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
     await page.setViewportSize({ width: 960, height: 640 });
+    await page.waitForFunction(() => document.querySelector("#world").width === 960);
     await page.evaluate(() => document.exitPointerLock());
     await page.waitForFunction(() => !document.pointerLockElement);
     await l("#welcome").waitFor({ state: "visible" });
+    const normal = await page.evaluate(() => globalThis.__coverage__);
+    await page.addInitScript(() => {
+      Object.defineProperty(HTMLCanvasElement.prototype, "requestPointerLock", {
+        configurable: true,
+        value: undefined,
+      });
+    });
+    await page.reload();
+    await l("#enter-button").click();
+    await page.evaluate(() => document.dispatchEvent(new Event("pointerlockerror")));
+    await page.waitForFunction(() => document.querySelector("#welcome").textContent.includes("could not start pointer lock"));
+    A.equal(await page.evaluate(() => document.pointerLockElement === null), true);
+
     const cov = C.createCoverageMap({});
     cov.addFileCoverage(instrument.lastFileCoverage());
+    cov.merge(normal);
     cov.merge(await page.evaluate(() => globalThis.__coverage__));
     for (const m of nodeMaps) cov.merge(m);
     A.deepEqual(errors, []);
